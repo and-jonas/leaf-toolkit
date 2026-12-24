@@ -99,6 +99,14 @@ def get_model_urls_for_config(
 
         params = config.get(f'{module_name}_params', {}) or {}
         model_name = params.get('model_name')
+        if module_name == 'focus':
+            method = params.get('method', 'depth')
+            if method == 'direct':
+                if not model_name or not Path(model_name).expanduser().is_file():
+                    raise FileNotFoundError(f"Direct focus TorchScript model not found: {model_name}")
+                continue
+            if method != 'depth':
+                raise ValueError(f"Unknown focus method {method!r}; expected 'depth' or 'direct'.")
         if model_name is None:
             logging.warning("Skipping %s because no model_name is configured.", module_name)
             continue

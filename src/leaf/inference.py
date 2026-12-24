@@ -6,7 +6,7 @@ from hydra import compose, initialize
 from omegaconf import OmegaConf
 from collections import defaultdict
 
-from leaf.models import SymptomsDetection, SymptomsSegmentation, OrgansSegmentation, FocusSegmentation
+from leaf.models import SymptomsDetection, SymptomsSegmentation, OrgansSegmentation, FocusSegmentation, DirectFocusSegmentation
 from leaf.preprocessing import Preprocessor
 from pathlib import Path
 import cv2
@@ -130,8 +130,13 @@ class Predictor:
                 export_pattern_pred=f'{export_dst}/organs/pred',
             )
         if self.module_params.get('focus'):
-            models['focus'] = FocusSegmentation(
-                **self.focus_params,
+            focus_params = dict(self.focus_params or {})
+            focus_method = focus_params.pop('method', 'depth')
+            focus_models = {'depth': FocusSegmentation, 'direct': DirectFocusSegmentation}
+            if focus_method not in focus_models:
+                raise ValueError(f"Unknown focus method {focus_method!r}; expected 'depth' or 'direct'.")
+            models['focus'] = focus_models[focus_method](
+                **focus_params,
                 export_pattern_pred=f'{export_dst}/focus/pred',
             )
 

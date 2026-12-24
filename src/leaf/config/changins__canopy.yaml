@@ -1,0 +1,34 @@
+_target_: leaf.inference.Predictor
+
+# This defines which module(s) will be run 
+module_params:
+  symptoms_det: True
+  symptoms_seg: True
+  organs: True
+  focus: True
+
+# This defines paramters for symptoms detection
+symptoms_det_params:
+  patch_sz: [8192, 5464]
+  keypoints_thresh: 0.3
+  use_gpu: True
+  model_name: '/agroscope/Data-Work-CH/22_Plant_Production-CH/224_Digitalisation/Jonas_Anderegg_Files/E_Work/91_DL/EXP/symptoms/final/full_dataset/latest_singleclass_keypoints/yolo26l/seed_42/final/weights/last.pt'
+
+# This defines paramters for symptoms segmentation
+symptoms_seg_params:
+  patch_sz: [8192, 5464]
+  use_gpu: True
+  model_name: '/agroscope/Data-Work-CH/22_Plant_Production-CH/224_Digitalisation/Jonas_Anderegg_Files/E_Work/91_DL/EXP/symptoms/final/full_dataset/latest_singleclass_segmentation/finetune/mit_b3/fpn/seed_42/final/version_0/checkpoints/last.torchscript'
+
+# This defines paramters for organ segmentation
+organs_params:
+  patch_sz: [8192, 5464]
+  use_gpu: True
+  model_name: 'latest'
+
+# This defines paramters for focus estimation
+focus_params:
+  method: 'direct'
+  patch_sz: [8192, 5464]
+  use_gpu: True
+  model_name: '/agroscope/Data-Work-CH/22_Plant_Production-CH/224_Digitalisation/Jonas_Anderegg_Files/E_Work/91_DL/EXP/focus/final/full_dataset/focus_rgb/finetune/mit_b3/segformer/seed_42/final/version_0/checkpoints/last.torchscript'

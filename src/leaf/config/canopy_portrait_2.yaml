@@ -34,6 +34,7 @@ organs_params:
 
 # This defines paramters for focus estimation
 focus_params:
+  method: 'depth'  # 'depth' or 'direct'
   patch_sz: [6144, 4096]
   input_scaling: 0.25
   use_gpu: True

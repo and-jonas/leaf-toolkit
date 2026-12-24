@@ -618,6 +618,58 @@ class TorchscriptTransformer(BaseModel):
         return model_input
 
 
+class DirectFocusSegmentation(TorchscriptTransformer):
+    """Focus segmentation using a locally supplied TorchScript model."""
+
+    def __init__(
+        self,
+        export_pattern_pred: Union[str, Tuple[str, str]] = 'export/focus/pred',
+        patch_sz: Union[int, Tuple[int, int]] = 4096,
+        input_scaling: Union[float, Tuple[float, float]] = 0.25,
+        classes_dict: dict = {1: 'in_focus'},
+        *args,
+        **kwargs,
+    ):
+        if isinstance(input_scaling, list):
+            input_scaling = tuple(input_scaling)
+        super().__init__(
+            export_pattern_pred=export_pattern_pred,
+            patch_sz=patch_sz,
+            input_scaling=input_scaling,
+            classes_dict=classes_dict,
+            *args,
+            **kwargs,
+        )
+
+    def get_model(self, model_name: str):
+        path = Path(model_name).expanduser()
+        if not path.is_file():
+            raise FileNotFoundError(f"Direct focus TorchScript model not found: {path}")
+        self.model_path = str(path)
+
+    def infer_image(self, model_input: torch.tensor) -> np.array:
+        with torch.no_grad():
+            height, width = model_input.shape[-2:]
+            scaled_height = int(height * self.input_scaling[0])
+            scaled_width = int(width * self.input_scaling[1])
+            if scaled_height < 1 or scaled_width < 1:
+                raise ValueError("Focus input_scaling produces an empty image")
+            model_input = F.resize(
+                model_input, (scaled_height, scaled_width),
+                interpolation=InterpolationMode.BILINEAR,
+            )
+            if self.use_gpu:
+                model_input = model_input.to(self.cuda_device)
+
+            scores = self.model(model_input)
+            if not isinstance(scores, torch.Tensor) or scores.ndim != 4 or scores.shape[:2] != (1, 2):
+                raise ValueError("Direct focus model must return a tensor of shape [1, 2, height, width]")
+
+            mask = scores.argmax(dim=1)
+            mask = F.resize(mask, (height, width), interpolation=InterpolationMode.NEAREST_EXACT)
+            return mask.squeeze(0).cpu().numpy()
+
+
 class SymptomsSegmentation(TorchscriptTransformer):
     """
     Implementation of the symptoms segmentation bulding block. 

@@ -21,6 +21,28 @@ Models
 
 - **Focus Estimation**
 
+  Set ``focus_params.method`` to ``depth`` (the default) for local contrast and
+  Depth Anything v2, or ``direct`` for a local TorchScript segmentation model.
+  For example:
+
+  .. code-block:: yaml
+
+     focus_params:
+       method: direct
+       model_name: 'path/to/focus.torchscript'
+       patch_sz: [6144, 4096]
+       input_scaling: 0.5
+       use_gpu: true
+
+  The direct model must accept a batch of RGB tensors normalized with ImageNet
+  mean and standard deviation, and return a tensor of shape ``[1, 2, H, W]``
+  containing background and in-focus class scores, respectively. Predictions
+  are saved at the original resolution with 0 for background and 1 for
+  in-focus pixels. Set ``patch_sz`` and ``input_scaling`` to match the model.
+  A training ``.ckpt`` must first be exported to TorchScript.
+
+  For the depth method:
+
   .. note::
      The ``Depth Anything v2`` model is sensitive to input size due to TorchScript export constraints and cannot predict on arbitrary image sizes. Pull requests to fix this are welcome.
 

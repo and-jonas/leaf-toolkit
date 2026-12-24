@@ -1,0 +1,17 @@
+# Python bytecode
+__pycache__/
+*.py[cod]
+
+# Build/packaging
+*.egg-info/
+
+# Virtual environments
+.venv/
+venv/
+
+# Local model files and weights
+/models/
+/weights/
+
+# SLURM logs
+/slurm/
