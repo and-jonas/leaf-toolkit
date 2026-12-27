@@ -791,7 +791,19 @@ class OrgansSegmentation(TorchscriptTransformer):
         Raises:
             Exception: Error when model not found
         """
-        if model_name == 'latest':
+                # get model from local path
+        if Path(model_name).is_file():
+            source = Path(model_name)
+            destination = Path("models") / source.name
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            if source.resolve() != destination.resolve():
+                if not destination.exists():
+                    shutil.copy2(source, destination)
+                    logging.info(f"Model copied to: {destination}")
+                else:
+                    logging.info(f"Model already exists: {destination}")
+            self.model_path = str(destination)
+        elif model_name == 'latest':
             self.model_path = self.download_file('https://github.com/RadekZenkl/leaf-models/releases/download/v1.0.0/org_fpn_mitb2_b6oo1xel.torchscript')
         elif model_name == 'zenkl_et_al_2025b':
             self.model_path = self.download_file('https://github.com/RadekZenkl/leaf-models/releases/download/v1.0.0/org_fpn_mitb2_b6oo1xel.torchscript')
@@ -920,53 +932,108 @@ class SymptomsDetection(BaseModel):
         else:
             raise Exception("Unexpected Keypoint Detection Model Name")  
 
-    def infer_image(self, model_input: torch.tensor) -> np.array:
-        """        
-        Symptoms detection specific implementation of inference using a preprossed input.
+    def infer_image(self, model_input: torch.Tensor) -> np.ndarray:
+        """
+        Symptoms detection specific implementation of inference using
+        a preprocessed input.
 
         Args:
-            model_input (torch.tensor): prepared tensor for inference
+            model_input (torch.Tensor): prepared tensor for inference
 
         Returns:
-            np.array: results encoded as a mask
+            np.ndarray: results encoded as a mask at original resolution
         """
         with torch.no_grad():
 
             # Make a placeholder for results at original size
-            mask = torch.zeros_like(model_input[0,0,:,:]).int()
+            mask = torch.zeros_like(model_input[0, 0, :, :]).int()
 
-            # scale input according to self.input_scaling
-            h = int(model_input.shape[-2]*self.input_scaling[0])
-            w = int(model_input.shape[-1]*self.input_scaling[1])
-            model_input = F.resize(model_input, (h, w), interpolation=InterpolationMode.BILINEAR)
+            # Store original dimensions
+            h_orig, w_orig = model_input.shape[-2:]
 
+            # Scale input according to self.input_scaling
+            h = int(h_orig * self.input_scaling[0])
+            w = int(w_orig * self.input_scaling[1])
+
+            model_input = F.resize(
+                model_input, (h, w),
+                interpolation=InterpolationMode.BILINEAR
+            )
+
+            # Pad input to make dimensions divisible by stride
+            stride = 32
+            pad_h = (-h) % stride
+            pad_w = (-w) % stride
+
+            model_input = torch.nn.functional.pad(
+                model_input,
+                (0, pad_w, 0, pad_h),
+                mode="constant",
+                value=0
+            )
+
+            # Inference
             if self.use_gpu:
                 mask = mask.to(self.cuda_device)
                 model_input = model_input.to(self.cuda_device)
 
-                res = self.model.predict(model_input, conf=self.keypoints_thresh, max_det=self.max_det,
-                                        imgsz=(h,w), verbose=False, device=self.cuda_device)
+                res = self.model.predict(
+                    model_input,
+                    conf=self.keypoints_thresh,
+                    max_det=self.max_det,
+                    imgsz=(h + pad_h, w + pad_w),
+                    verbose=True,
+                    device=self.cuda_device
+                )
             else:
-                res = self.model.predict(model_input, conf=self.keypoints_thresh, max_det=self.max_det,
-                                        imgsz=(h,w), verbose=False, device='cpu')
-            # render as segmentations 
-            # Assign the class values to the corresponding pixels
-            if len(res[0]) == 0:  # check if list/array is empty
-                return mask.cpu().detach().numpy()
+                res = self.model.predict(
+                    model_input,
+                    conf=self.keypoints_thresh,
+                    max_det=self.max_det,
+                    imgsz=(h + pad_h, w + pad_w),
+                    verbose=False,
+                    device="cpu"
+                )
 
-            class_ids = res[0].boxes.cls.int() + 1  # offset the class ids as 0 is used as background
-            # scale up the points to original resolution
-            scale_tensor = torch.tensor(self.input_scaling[::-1]).reshape(1, 1, 2).to(device=res[0].keypoints.xy.device)
-            points = (res[0].keypoints.xy / scale_tensor).squeeze()
-  
-            if len(points.shape) == 1:
-                points = points.unsqueeze(0)
+            # Return empty mask if no detections
+            if len(res[0]) == 0:
+                return mask.cpu().numpy()
 
-            # make sure that due to rounding coordinates do not exceed the image size
-            points[:, 0] = torch.clip(points[:, 0], min=0, max=mask.shape[1]-1)
-            points[:, 1] = torch.clip(points[:, 1], min=0, max=mask.shape[0]-1)
+            # Offset class IDs as 0 is used as background
+            class_ids = res[0].boxes.cls.int() + 1
 
-            mask[points[:, 1].int(), points[:, 0].int()] = class_ids
+            # Extract keypoint coordinates (one keypoint per detection)
+            points = res[0].keypoints.xy[:, 0, :]
+
+            # Discard predictions within the padded region
+            valid = (
+                (points[:, 0] >= 0) &
+                (points[:, 0] < w) &
+                (points[:, 1] >= 0) &
+                (points[:, 1] < h)
+            )
+
+            points = points[valid]
+            class_ids = class_ids[valid]
+
+            # Scale points back to original resolution
+            scale_tensor = torch.tensor(
+                [w / w_orig, h / h_orig],
+                device=points.device
+            )
+
+            points = points / scale_tensor
+
+            # Ensure coordinates do not exceed original image dimensions
+            points[:, 0] = torch.clip(
+                points[:, 0], min=0, max=w_orig - 1
+            )
+            points[:, 1] = torch.clip(
+                points[:, 1], min=0, max=h_orig - 1
+            )
+
+            # Assign class values to corresponding pixels
+            mask[points[:, 1].long(), points[:, 0].long()] = class_ids
 
             return mask.cpu().numpy()
 

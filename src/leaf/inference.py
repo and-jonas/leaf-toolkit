@@ -84,7 +84,8 @@ class Predictor:
             self.focus_params.update(focus_params)
         
     def predict(self, images_src: str, export_dst: str,
-                on_output_exists: Literal['overwrite', 'skip', 'error'] = 'overwrite') -> None:
+                on_output_exists: Literal['overwrite', 'skip', 'error'] = 'overwrite',
+                sample_step: int = 1) -> None:
         """
         This method provides a simple interface to predict on images from a specified folder and 
         save the results to a specified location.
@@ -94,6 +95,8 @@ class Predictor:
             export_dst (str): Path where the results should be saved.
             on_output_exists (Literal['overwrite', 'skip', 'error'], optional): Policy for how to
                 handle cases where an output file already exists for a source image. Defaults to 'overwrite'.
+            sample_step (int, optional): Process every n-th image, starting with the fifth image when
+                greater than 1. Defaults to 1.
         """
 
         if on_output_exists not in ('overwrite', 'skip', 'error'):
@@ -155,6 +158,9 @@ class Predictor:
         else:
             logging.error(f"images_src not found: {images_src}")
             return
+
+        if sample_step and int(sample_step) > 1:
+            files = files[4::int(sample_step)]
 
         for file in files:
             logging.debug(f"Processing {file}")
