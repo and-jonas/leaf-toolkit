@@ -34,6 +34,7 @@ organs_params:
 # This defines paramters for focus estimation
 focus_params:
   method: 'direct'
+  input_scaling: 1
   patch_sz: [6144, 4096]
   use_gpu: True
   model_name: '/agroscope/Data-Work-CH/22_Plant_Production-CH/224_Digitalisation/Jonas_Anderegg_Files/E_Work/91_DL/EXP/focus/final/full_dataset/focus_rgb/finetune/mit_b3/segformer/seed_42/final/version_0/checkpoints/last.torchscript'
