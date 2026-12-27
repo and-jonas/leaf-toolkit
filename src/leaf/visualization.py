@@ -131,7 +131,8 @@ class Visualizer:
             focus_subfolder: str = 'focus/pred',
             symptoms_det_subfolder: str = 'symptoms_det/pred',
             symptoms_seg_subfolder: str = 'symptoms_seg/pred', 
-            sample_step: int = 1
+            sample_step: int = 1,
+            match_predictions: bool = False
         ):
         """
         Initializes the visualizer with paths and flags to control what types of data are visualized.
@@ -152,6 +153,8 @@ class Visualizer:
             focus_subfolder (str): Path to focus predictions.
             symptoms_det_subfolder (str): Path to symptom detection predictions.
             symptoms_seg_subfolder (str): Path to symptom segmentation predictions.
+            sample_step (int): Visualize every n-th matched image, starting with the fifth.
+            match_predictions (bool): Match RGB images to prediction filenames, allowing extra RGB images.
         """
 
         # no config/preprocessing loaded in base Visualizer; specialized visualizers may handle it
@@ -173,6 +176,7 @@ class Visualizer:
         self.symptoms_seg_subfolder = symptoms_seg_subfolder
 
         self.sample_step = int(sample_step) if sample_step is not None else 1
+        self.match_predictions = match_predictions
 
     def map_data(self) -> list[dict]:
         """
@@ -228,6 +232,30 @@ class Visualizer:
         # check if everything is present for the desired visualization scheme
         if len(data_container.keys()) < 2:
             raise Exception("Not enogh arguments provided for visualization")
+
+        if self.match_predictions:
+            indexed = {}
+            for key, paths in data_container.items():
+                by_stem = {path.stem: path for path in paths}
+                if len(by_stem) != len(paths):
+                    raise ValueError(f"Duplicate image filenames for {key}")
+                indexed[key] = by_stem
+
+            prediction_keys = [key for key in indexed if key != 'rgb']
+            reference = set(indexed[prediction_keys[0]])
+            if not reference and indexed['rgb']:
+                raise ValueError("No prediction images found for the RGB images")
+            for key in prediction_keys[1:]:
+                if set(indexed[key]) != reference:
+                    raise ValueError(f"Prediction filenames differ for {key} and {prediction_keys[0]}")
+            missing_rgb = reference - set(indexed['rgb'])
+            if missing_rgb:
+                raise ValueError(f"Missing RGB images for predictions: {sorted(missing_rgb)}")
+            matched = [
+                {key: paths[stem] for key, paths in indexed.items()}
+                for stem in sorted(reference)
+            ]
+            return matched[4::self.sample_step] if self.sample_step > 1 else matched
         
         for i, (key, val) in enumerate(data_container.items()):
             if i == 0:
@@ -694,7 +722,8 @@ class CanopyVisualizer(Visualizer):
                  focus_subfolder: str = 'focus/pred', 
                  symptoms_det_subfolder: str = 'symptoms_det/pred', 
                  symptoms_seg_subfolder: str = 'symptoms_seg/pred',
-                 sample_step: int = 1
+                 sample_step: int = 1,
+                 match_predictions: bool = False
                  ):
         """
         Initializes the visualizer with paths and flags to control what types of data are visualized. Default values 
@@ -724,6 +753,7 @@ class CanopyVisualizer(Visualizer):
             symptoms_det_subfolder=symptoms_det_subfolder,
             symptoms_seg_subfolder=symptoms_seg_subfolder,
             sample_step=sample_step,
+            match_predictions=match_predictions,
         )
 
         # load base config

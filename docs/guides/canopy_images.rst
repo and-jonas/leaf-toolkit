@@ -20,6 +20,15 @@ Using a flat folder structure for export:
     pred = Predictor(config_name='canopy_portrait')  
     pred.predict(images_src='data/images', export_dst='export')
 
+To randomly select one image from each consecutive batch of 15 sorted image paths,
+use ``pred.predict(images_src='data/images', export_dst='export', sample_step=15,
+sample_random=True)``. A final incomplete batch also contributes one image. Run this
+separately for each plot so batches do not cross plot boundaries. When visualizing
+these predictions, pass ``match_predictions=True`` to ``CanopyVisualizer`` and leave
+its ``sample_step`` at the default of 1. This matches the selected predictions to
+the original images by filename; all selected prediction types must be present,
+and image stems must be unique.
+
 
 This code snippet produces all necessary predictions in the ``export`` folder for evaluating images of canopy. If you want to make visualizations
 for manual inspection of the images execute the following:

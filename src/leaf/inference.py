@@ -1,4 +1,5 @@
 import logging
+import random
 import torch
 from typing import Union, Literal
 
@@ -85,7 +86,7 @@ class Predictor:
         
     def predict(self, images_src: str, export_dst: str,
                 on_output_exists: Literal['overwrite', 'skip', 'error'] = 'overwrite',
-                sample_step: int = 1) -> None:
+                sample_step: int = 1, sample_random: bool = False) -> None:
         """
         This method provides a simple interface to predict on images from a specified folder and 
         save the results to a specified location.
@@ -96,11 +97,17 @@ class Predictor:
             on_output_exists (Literal['overwrite', 'skip', 'error'], optional): Policy for how to
                 handle cases where an output file already exists for a source image. Defaults to 'overwrite'.
             sample_step (int, optional): Process every n-th image, starting with the fifth image when
-                greater than 1. Defaults to 1.
+                greater than 1. With sample_random, this is the batch size. Defaults to 1.
+            sample_random (bool, optional): Select one random image from each consecutive batch,
+                including a final incomplete batch. Defaults to False.
         """
 
         if on_output_exists not in ('overwrite', 'skip', 'error'):
             raise ValueError("on_output_exists must be one of: 'overwrite', 'skip', 'error'.")
+        if sample_random and (
+            not isinstance(sample_step, int) or isinstance(sample_step, bool) or sample_step < 1
+        ):
+            raise ValueError("sample_step must be a positive integer when sample_random is enabled.")
 
         logging.info("Predicting ...")
         logging.info("Emptying CUDA cache")
@@ -159,7 +166,9 @@ class Predictor:
             logging.error(f"images_src not found: {images_src}")
             return
 
-        if sample_step and int(sample_step) > 1:
+        if sample_random:
+            files = [random.choice(files[i:i + sample_step]) for i in range(0, len(files), sample_step)]
+        elif sample_step and int(sample_step) > 1:
             files = files[4::int(sample_step)]
 
         for file in files:
